@@ -1,4 +1,4 @@
-# 🚀 SRM DevOps Platform — Infrastructure as Code & Kubernetes On-Premise
+# SRM DevOps Platform — Infrastructure as Code & Kubernetes On-Premise
 
 [![RHEL](https://img.shields.io/badge/OS-RHEL%209.3-EE0000?logo=redhat&logoColor=white)](https://www.redhat.com/)
 [![Packer](https://img.shields.io/badge/Packer-1.15.4-02A8EF?logo=packer&logoColor=white)](https://www.packer.io/)
@@ -11,7 +11,7 @@
 
 ---
 
-## 📋 Table des matières
+##  Table des matières
 
 - [Contexte & Objectifs](#-contexte--objectifs)
 - [Architecture de la solution](#-architecture-de-la-solution)
@@ -26,7 +26,7 @@
 
 ---
 
-## 🎯 Contexte & Objectifs
+##  Contexte & Objectifs
 
 Dans le cadre de la modernisation de l'infrastructure informatique de la **SRM-CS**, les processus initiaux de création de serveurs et de déploiement reposaient sur des opérations manuelles ou des scripts hétérogènes, générant des délais élevés (*time-to-market*), des dérives de configuration (*configuration drift*) et un manque de reproductibilité.
 
@@ -41,7 +41,7 @@ Ce projet met en œuvre une **plateforme DevOps souveraine (On-Premise), hauteme
 
 ---
 
-## 🏗️ Architecture de la solution
+## Architecture de la solution
 
 L'infrastructure repose sur une architecture modulaire en **quatre couches superposées**, orchestrée de bout en bout par le script Python `deploy.py` depuis la Jumpbox (`poc-master1`) :
 
@@ -75,7 +75,7 @@ L'infrastructure repose sur une architecture modulaire en **quatre couches super
 
 ---
 
-## 🛠️ Stack Technique
+##  Stack Technique
 
 | Couche / Domaine | Technologie | Version | Rôle |
 | :--- | :--- | :--- | :--- |
@@ -139,7 +139,7 @@ srm-devops-platform/
 
 ---
 
-## 🔒 Matrice des flux réseau
+##  Matrice des flux réseau
 
 | Port | Protocole | Source | Destination | Usage |
 | :--- | :--- | :--- | :--- | :--- |
@@ -153,7 +153,7 @@ srm-devops-platform/
 
 ---
 
-## 🚀 Guide de déploiement
+##  Guide de déploiement
 
 ### 1. Prérequis sur la Jumpbox
 - Accès au proxy d'entreprise configuré (`http_proxy` / `https_proxy`).
@@ -205,7 +205,7 @@ kubectl get namespaces
 
 ---
 
-## 🛡️ Sécurité & Bonnes pratiques
+##  Sécurité & Bonnes pratiques
 
 - **Idempotence garantie :** Tous les rôles Ansible (`common`, `install-rke2`, `install-longhorn`, `install-argocd`, `install-apim`) sont rejouables sans effet de bord.
 - **Préparation système Kubernetes :** Désactivation du swap, chargement persistant des modules noyau (`overlay`, `br_netfilter`, `iscsi_tcp`), réglage `sysctl` (`net.ipv4.ip_forward=1`, `fs.inotify.max_user_watches=524288`) et synchronisation horaire stricte via `chrony`.
