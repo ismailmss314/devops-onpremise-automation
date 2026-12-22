@@ -1,0 +1,19 @@
+---
+# =============================================
+# EPIC3 - Ticket 7 : Configuration NTP
+# =============================================
+
+- name: "EPIC3-T7 | Installation chrony"
+  ansible.builtin.dnf:
+    name: chrony
+    state: present
+
+- name: "EPIC3-T7 | Activation chronyd"
+  ansible.builtin.service:
+    name: chronyd
+    enabled: true
+    state: started
+
+- name: "EPIC3-T7 | Synchronisation temps"
+  ansible.builtin.command: chronyc makestep
+  changed_when: false

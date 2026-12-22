@@ -1,0 +1,17 @@
+- name: Check if RKE2 is already installed
+- name: Create remote directories on Masters
+- name: Copy artifacts from Jumpbox to Masters
+# --- Initial Master ---
+- name: Setup config.yaml (Initial Master)
+- name: Run RKE2 Install Script (Offline)
+- name: Start RKE2 on Initial Master
+- name: Wait for API Server (6443) on Master 1
+# --- Additional Masters ---
+- name: Setup config.yaml (Additional Masters)
+- name: Run RKE2 Install Script (Additional)
+- name: Start RKE2 on Additional Masters
+# --- Kubeconfig Management ---
+- name: Fetch kubeconfig to Jumpbox
+- name: Adjust kubeconfig for Jumpbox usage
+- name: Cleanup image tarball after install
+

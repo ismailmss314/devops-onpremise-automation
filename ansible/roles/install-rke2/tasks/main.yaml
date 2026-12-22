@@ -1,0 +1,363 @@
+#---
+#- name: Check if RKE2 is already installed
+#  ansible.builtin.stat:
+#    path: "/usr/local/bin/rke2"
+#  register: rke2_installed
+#
+#- name: Create remote directories (Masters and Workers)
+#  ansible.builtin.file:
+#    path: "{{ item }}"
+#    state: directory
+#    mode: '0755'
+#  loop:
+#    - "{{ remote_artifacts_dir }}"
+#    - "/etc/rancher/rke2"
+#    - "{{ rke2_image_dir }}"
+#
+#- name: Copy artifacts from Jumpbox to Nodes
+#  ansible.builtin.copy:
+#    src: "{{ local_artifacts_dir }}/{{ item.src }}"
+#    dest: "{{ item.dest }}"
+#    mode: '0644'
+#  loop:
+#    - { src: 'install-rke2.sh', dest: "{{ remote_artifacts_dir }}/" }
+#    - { src: 'rke2.linux-amd64.tar.gz', dest: "{{ remote_artifacts_dir }}/" }
+#    - { src: 'sha256sum-amd64.txt', dest: "{{ remote_artifacts_dir }}/" }
+#    - { src: 'rke2-images.linux-amd64.tar.gz', dest: "{{ rke2_image_dir }}/" }
+#  when: is_packer is defined or not rke2_installed.stat.exists
+#
+## =============================================================================
+## SECTION 1 : MASTER INITIAL (Leader)
+## =============================================================================
+#- name: Setup config.yaml (Initial Master)
+#  ansible.builtin.template:
+#    src: config.yaml.j2
+#    dest: /etc/rancher/rke2/config.yaml
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname == (initial_master_node | default(''))
+#
+#- name: Run RKE2 Install Script (Offline Server)
+#  ansible.builtin.shell:
+#    cmd: "INSTALL_RKE2_ARTIFACT_PATH={{ remote_artifacts_dir }} sh {{ remote_artifacts_dir }}/install-rke2.sh"
+#    creates: "/usr/local/bin/rke2"
+#  environment:
+#    INSTALL_RKE2_TYPE: "server"
+#    INSTALL_RKE2_SKIP_DOWNLOAD: "true"
+#  when: is_packer is defined or inventory_hostname == (initial_master_node | default(''))
+#
+#- name: Start RKE2 on Initial Master
+#  ansible.builtin.systemd:
+#    name: rke2-server
+#    state: started
+#    enabled: yes
+#    daemon_reload: true
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname == (initial_master_node | default(''))
+#
+#- name: Wait for API Server (6443) on Master 1
+#  ansible.builtin.wait_for:
+#    port: 6443
+#    host: "{{ ansible_host }}"
+#    delay: 10
+#    timeout: 300
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname == (initial_master_node | default(''))
+#
+## =============================================================================
+## SECTION 2 : MASTERS ADDITIONNELS (Haute Disponibilité)
+## =============================================================================
+#- name: Setup config.yaml (Additional Masters)
+#  ansible.builtin.template:
+#    src: config.yaml.j2
+#    dest: /etc/rancher/rke2/config.yaml
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname in groups.get('masters', [])
+#    - inventory_hostname != (initial_master_node | default(''))
+#
+#- name: Start RKE2 on Additional Masters
+#  ansible.builtin.systemd:
+#    name: rke2-server
+#    state: started
+#    enabled: yes
+#    daemon_reload: true
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname in groups.get('masters', [])
+#    - inventory_hostname != (initial_master_node | default(''))
+#
+## =============================================================================
+## SECTION 3 : WORKERS (Agents créés par Terraform)
+## =============================================================================
+#- name: Setup config.yaml (Workers)
+#  ansible.builtin.template:
+#    src: config.yaml.j2
+#    dest: /etc/rancher/rke2/config.yaml
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname in groups.get('workers', [])
+#
+#- name: Run RKE2 Install Script (Offline Agent)
+#  ansible.builtin.shell:
+#    cmd: "INSTALL_RKE2_ARTIFACT_PATH={{ remote_artifacts_dir }} sh {{ remote_artifacts_dir }}/install-rke2.sh"
+#    creates: "/usr/local/bin/rke2"
+#  environment:
+#    INSTALL_RKE2_TYPE: "agent" # <--- IMPORTANT: Mode agent pour les workers
+#    INSTALL_RKE2_SKIP_DOWNLOAD: "true"
+#  when:
+#    - not rke2_installed.stat.exists
+#    - inventory_hostname in groups.get('workers', [])
+#
+#- name: Start RKE2 on Workers
+#  ansible.builtin.systemd:
+#    name: rke2-agent # <--- Nom du service different pour les workers
+#    state: started
+#    enabled: yes
+#    daemon_reload: true
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname in groups.get('workers', [])
+#
+## =============================================================================
+## SECTION 4 : GESTION KUBECONFIG ET NETTOYAGE
+## =============================================================================
+#- name: Fetch kubeconfig to Jumpbox
+#  ansible.builtin.fetch:
+#    src: /etc/rancher/rke2/rke2.yaml
+#    dest: "./{{ cluster_name }}.kubeconfig"
+#    flat: yes
+#  when:
+#    - is_packer is not defined
+#    - inventory_hostname == (initial_master_node | default(''))
+#
+#- name: Adjust kubeconfig for Jumpbox usage
+#  ansible.builtin.replace:
+#    path: "./{{ cluster_name }}.kubeconfig"
+#    regexp: "{{ item.regexp }}"
+#    replace: "{{ item.replace }}"
+#  loop:
+#    - { regexp: '127.0.0.1', replace: "{{ api_server_ip | default('127.0.0.1') }}" }
+#    - { regexp: 'default', replace: "{{ cluster_name | default('default') }}" }
+#  delegate_to: localhost
+#  run_once: true
+#  when: is_packer is not defined
+#
+#- name: Cleanup image tarball after install
+#  ansible.builtin.file:
+#    path: "{{ rke2_image_dir }}/rke2-images.linux-amd64.tar.gz"
+#    state: absent
+#  when: is_packer is not defined
+
+---
+- name: Check if RKE2 is already installed
+  ansible.builtin.stat:
+    path: "/usr/local/bin/rke2"
+  register: rke2_installed
+
+# =============================================================================
+# SECTION SÉCURITÉ : Nettoyage avant toute chose (Uniquement pour les Workers)
+# =============================================================================
+- name: "SÉCURITÉ | Vérifier si le worker est déjà actif"
+  ansible.builtin.systemd:
+    name: rke2-agent
+  register: rke2_agent_check
+  ignore_errors: yes
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('workers', [])
+
+- name: "SÉCURITÉ | Demander au Master d'oublier le nœud si réinstallation"
+  ansible.builtin.shell: |
+    /var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml delete node {{ inventory_hostname }} --ignore-not-found
+  delegate_to: "{{ initial_master_node }}"
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('workers', [])
+    - rke2_agent_check.status.ActiveState | default('') != 'active'
+  ignore_errors: yes
+
+- name: "SÉCURITÉ | Nettoyer l'identité locale si réinstallation"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/rancher/node
+    - /var/lib/rancher/rke2/agent
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('workers', [])
+    - rke2_agent_check.status.ActiveState | default('') != 'active'
+
+# =============================================================================
+# PRÉPARATION : Création des dossiers et copie des fichiers
+# =============================================================================
+- name: Create remote directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ remote_artifacts_dir }}"
+    - "/etc/rancher/rke2"
+    - "{{ rke2_image_dir }}"
+
+- name: Copy artifacts from Jumpbox to Nodes
+  ansible.builtin.copy:
+    src: "{{ local_artifacts_dir }}/{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: '0644'
+  loop:
+    - { src: 'install-rke2.sh', dest: "{{ remote_artifacts_dir }}/" }
+    - { src: 'rke2.linux-amd64.tar.gz', dest: "{{ remote_artifacts_dir }}/" }
+    - { src: 'sha256sum-amd64.txt', dest: "{{ remote_artifacts_dir }}/" }
+    - { src: 'rke2-images.linux-amd64.tar.gz', dest: "{{ rke2_image_dir }}/" }
+  # On force la copie si c'est Packer OU si le service n'est pas actif (nouvelle VM)
+  when: >
+    is_packer is defined or 
+    (inventory_hostname in groups.get('workers', []) and rke2_agent_check.status.ActiveState | default('') != 'active') or
+    (inventory_hostname in groups.get('masters', []) and not rke2_installed.stat.exists)
+
+# =============================================================================
+# SECTION 1 : MASTER INITIAL (Leader)
+# =============================================================================
+- name: Setup config.yaml (Initial Master)
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/rke2/config.yaml
+  when:
+    - is_packer is not defined
+    - inventory_hostname == (initial_master_node | default(''))
+
+- name: Run RKE2 Install Script (Offline Server)
+  ansible.builtin.shell:
+    cmd: "INSTALL_RKE2_ARTIFACT_PATH={{ remote_artifacts_dir }} sh {{ remote_artifacts_dir }}/install-rke2.sh"
+    creates: "/usr/local/bin/rke2"
+  environment:
+    INSTALL_RKE2_TYPE: "server"
+    INSTALL_RKE2_SKIP_DOWNLOAD: "true"
+  when: is_packer is defined or (not rke2_installed.stat.exists and inventory_hostname == (initial_master_node | default('')))
+
+- name: Start RKE2 on Initial Master
+  ansible.builtin.systemd:
+    name: rke2-server
+    state: started
+    enabled: yes
+    daemon_reload: true
+  when:
+    - is_packer is not defined
+    - inventory_hostname == (initial_master_node | default(''))
+
+- name: Wait for API Server (6443) on Master 1
+  ansible.builtin.wait_for:
+    port: 6443
+    host: "{{ ansible_host }}"
+    delay: 10
+    timeout: 300
+  when:
+    - is_packer is not defined
+    - inventory_hostname == (initial_master_node | default(''))
+
+# =============================================================================
+# SECTION 2 : MASTERS ADDITIONNELS (Haute Disponibilité)
+# =============================================================================
+- name: Setup config.yaml (Additional Masters)
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/rke2/config.yaml
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('masters', [])
+    - inventory_hostname != (initial_master_node | default(''))
+
+- name: Start RKE2 on Additional Masters
+  ansible.builtin.systemd:
+    name: rke2-server
+    state: started
+    enabled: yes
+    daemon_reload: true
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('masters', [])
+    - inventory_hostname != (initial_master_node | default(''))
+
+# =============================================================================
+# SECTION 3 : WORKERS
+# =============================================================================
+- name: Setup config.yaml (Workers)
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/rke2/config.yaml
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('workers', [])
+
+- name: Run RKE2 Install Script (Offline Agent)
+  ansible.builtin.shell:
+    cmd: "INSTALL_RKE2_ARTIFACT_PATH={{ remote_artifacts_dir }} sh {{ remote_artifacts_dir }}/install-rke2.sh"
+  environment:
+    INSTALL_RKE2_TYPE: "agent"
+    INSTALL_RKE2_SKIP_DOWNLOAD: "true"
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('workers', [])
+    - rke2_agent_check.status.ActiveState | default('') != 'active'
+
+- name: Créer le dossier d'override systemd (Timeout)
+  ansible.builtin.file:
+    path: /etc/systemd/system/rke2-agent.service.d
+    state: directory
+  when: inventory_hostname in groups.get('workers', [])
+
+- name: Appliquer l'augmentation du Timeout Start (600s)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/rke2-agent.service.d/override.conf
+    content: |
+      [Service]
+      TimeoutStartSec=600
+  when: inventory_hostname in groups.get('workers', [])
+
+- name: Start RKE2 on Workers
+  ansible.builtin.systemd:
+    name: rke2-agent
+    state: started
+    enabled: yes
+    daemon_reload: true
+  when:
+    - is_packer is not defined
+    - inventory_hostname in groups.get('workers', [])
+
+# =============================================================================
+# SECTION 4 : GESTION KUBECONFIG ET NETTOYAGE
+# =============================================================================
+- name: Fetch kubeconfig to Jumpbox
+  ansible.builtin.fetch:
+    src: /etc/rancher/rke2/rke2.yaml
+    dest: "./{{ cluster_name }}.kubeconfig"
+    flat: yes
+  when:
+    - is_packer is not defined
+    - inventory_hostname == (initial_master_node | default(''))
+
+- name: Adjust kubeconfig for Jumpbox usage
+  ansible.builtin.replace:
+    path: "./{{ cluster_name }}.kubeconfig"
+    regexp: "{{ item.regexp }}"
+    replace: "{{ item.replace }}"
+  loop:
+    - { regexp: '127.0.0.1', replace: "{{ api_server_ip | default('127.0.0.1') }}" }
+    - { regexp: 'default', replace: "{{ cluster_name | default('default') }}" }
+  delegate_to: localhost
+  run_once: true
+  when: is_packer is not defined
+
+- name: Cleanup image tarball after install
+  ansible.builtin.file:
+    path: "{{ rke2_image_dir }}/rke2-images.linux-amd64.tar.gz"
+    state: absent
+  when: 
+    - is_packer is not defined
+    - (inventory_hostname in groups.get('workers', []) and rke2_agent_check.status.ActiveState | default('') == 'active') or 
+      (inventory_hostname in groups.get('masters', []))

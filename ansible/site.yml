@@ -1,0 +1,35 @@
+---
+# =============================================
+# SITE.YML - Playbook principal
+# EPIC3 - Configuration automatique
+# =============================================
+
+- name: "EPIC3-T4/5/6/7 | Configuration commune tous les noeuds"
+  hosts: all
+  become: true
+
+  environment:
+     http_proxy: "{{ proxy_url }}"
+     https_proxy: "{{ proxy_url }}"
+     no_proxy: "{{ no_proxy_list }}"
+
+  roles:
+    - common
+    - install-rke2
+    
+# Partie 2 : Installation des Apps depuis la Jumpbox (poc-master1)
+- name: Déploiement Cloud Native Apps
+  hosts: localhost
+  connection: local
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+
+  pre_tasks:
+    - name: "Stop this play if we are building an image with Packer"
+      meta: end_play
+      when: is_packer | default(false) | bool
+
+  roles:
+    - install-longhorn
+    - install-argocd
+    - install-apim

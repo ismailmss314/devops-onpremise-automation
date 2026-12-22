@@ -1,0 +1,13 @@
+---
+- name: ArgoCD | Installer via le fichier local
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig_path }}"
+    name: argocd
+    chart_ref: "/home/ansible/srm-devops-platform/ansible/charts/argo-cd-5.52.2.tgz"
+    release_namespace: argocd
+    create_namespace: true
+    values:
+      server:
+        service:
+          type: NodePort
+  environment: "{{ proxy_env }}"

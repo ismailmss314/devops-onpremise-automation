@@ -1,0 +1,25 @@
+# Fichiers sensibles (Kubernetes, secrets, variables)
+*.kubeconfig
+*.pem
+*.key
+.env
+*.tfvars
+*.pkrvars.hcl
+ansible/tmp.json
+
+# Images VM et caches lourds (sinon GitHub bloquera le push > 100 Mo)
+output-*/
+packer_cache/
+*.qcow2
+*.iso
+*.vmdk
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Logs et fichiers temporaires
+*.log
+*.retry
+.DS_Store

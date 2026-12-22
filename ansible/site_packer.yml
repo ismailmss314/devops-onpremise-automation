@@ -1,0 +1,9 @@
+---
+- name: Packer | Phase de Baking (Préparation de l'image)
+  hosts: all
+  become: yes
+  vars:
+    is_packer: true
+  roles:
+    - common         # Tout ce qui est commun à l'OS (Kernel, Swap, Proxy, Packages)
+    - install-rke2   # Installation des binaires et images RKE2 (Offline)

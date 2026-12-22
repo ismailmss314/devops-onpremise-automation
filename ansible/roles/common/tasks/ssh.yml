@@ -1,0 +1,23 @@
+---
+# =============================================
+# EPIC3 - Ticket 6 : Configuration SSH
+# =============================================
+
+- name: "EPIC3-T6 | Durcissement SSH"
+  ansible.builtin.blockinfile:
+    path: /etc/ssh/sshd_config
+    block: |
+      PermitRootLogin yes
+      PasswordAuthentication yes
+      PubkeyAuthentication yes
+      X11Forwarding no
+      MaxAuthTries 4
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+    marker: "# {mark} ANSIBLE MANAGED SSH CONFIG"
+
+#
+#- name: "EPIC3-T6 | Redemarrage SSH"
+#  ansible.builtin.service:
+#    name: sshd
+#    state: restarted

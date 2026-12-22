@@ -1,0 +1,152 @@
+---
+# --- Firewalld Management ---
+- name: Gather service facts to check for firewalld
+  ansible.builtin.service_facts:
+
+- name: Disable and stop firewalld (if installed)
+  ansible.builtin.systemd:
+    name: firewalld
+    state: stopped
+    enabled: false
+  when: "'firewalld.service' in ansible_facts.services"
+
+# --- SELinux Management ---
+- name: Check current SELinux status
+  ansible.builtin.command: getenforce
+  register: selinux_status
+  changed_when: false
+  failed_when: false
+
+- name: Set SELinux to Permissive temporarily (takes effect immediately)
+  ansible.builtin.command: setenforce 0
+  when:
+    - selinux_status.rc == 0
+    - selinux_status.stdout == 'Enforcing'
+  changed_when: true
+
+- name: Disable SELinux permanently in config (takes effect after reboot)
+  ansible.builtin.lineinfile:
+    path: /etc/selinux/config
+    regexp: '^SELINUX='
+    line: SELINUX=disabled
+  when: selinux_status.rc == 0
+
+- name: "common : Configurer le proxy pour RHSM (global)"
+  ansible.builtin.command:
+    cmd: "subscription-manager config --server.proxy_hostname=10.97.243.181 --server.proxy_port=808"
+  become: yes
+
+# --- RHSM Registration ---
+- name: Register system to Red Hat Subscription Management
+  community.general.redhat_subscription:
+    state: present
+    username: "{{ rhsm_username }}"
+    password: "{{ rhsm_password }}"
+    auto_attach: yes
+    server_proxy_hostname: "{{ proxy_url | urlsplit('hostname') }}"
+    server_proxy_port: "{{ proxy_url | urlsplit('port') }}"
+
+# --- Package Installation ---
+- name: "EPIC3-T4 | Installation des paquets systeme"
+  ansible.builtin.dnf:
+   name:
+      - wget
+ #      - unzip
+ #      - net-tools
+      - perl
+      - open-vm-tools 
+      - iscsi-initiator-utils
+      - python3
+   state: present
+  become: yes
+
+- name: "Démarrer et activer open-vm-tools"
+  ansible.builtin.systemd:
+    name: vmtoolsd
+    enabled: yes
+    state: "{{ (is_packer is defined) | ternary(omit, 'started') }}"
+  become: yes
+
+# --- Stabilisation ---
+- name: "Stabilisation | Flush Disk I/O (sync)"
+  ansible.builtin.command: sync
+  changed_when: false
+
+- name: "Stabilisation | Pause technique"
+  ansible.builtin.pause:
+    seconds: 15
+
+# --- Swap Management ---
+- name: "EPIC3-T9 | Desactivation du swap"
+  ansible.builtin.command: swapoff -a
+  changed_when: false
+
+- name: "EPIC3-T9 | Suppression swap dans fstab"
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '.*swap.*'
+    state: absent
+
+# --- Kernel Modules ---
+- name: "EPIC3-T9 | Chargement modules kernel"
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - overlay
+    - br_netfilter
+    - iscsi_tcp
+
+- name: "EPIC3-T9 | Persistance modules"
+  ansible.builtin.copy:
+     dest: /etc/modules-load.d/kubernetes.conf
+     content: |
+       overlay
+       br_netfilter
+       iscsi_tcp
+     mode: '0644'
+
+# --- Kernel Parameters ---
+- name: "EPIC3-T9 | Parametres kernel"
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    sysctl_file: /etc/sysctl.d/99-kubernetes.conf
+    reload: true
+  loop:
+    - { key: "net.ipv4.ip_forward",                value: "1" }
+    - { key: "net.bridge.bridge-nf-call-iptables",  value: "1" }
+    - { key: "net.bridge.bridge-nf-call-ip6tables", value: "1" }
+    - { key: "vm.swappiness",                       value: "0" }
+    - { key: "fs.inotify.max_user_watches",         value: "524288" }
+
+# --- iSCSI Management ---
+- name: "EPIC3-T10 | Activation iscsid"
+  ansible.builtin.systemd:
+    name: iscsid
+    enabled: true
+    # On ne tente de démarrer (started) que si on n'est PAS dans Packer.
+    # Dans Packer, on veut juste qu'il soit "enabled" pour le futur boot des VMs.
+    state: "{{ (is_packer is defined) | ternary(omit, 'started') }}"
+    daemon_reload: yes
+  become: yes
+
+# --- RKE2 Proxy ---
+- name: "EPIC3-T11 | Configure proxy for RKE2"
+  ansible.builtin.copy:
+     dest: /etc/default/rke2-server
+     owner: root
+     group: root
+     mode: '0644'
+     content: |
+       HTTP_PROXY={{ proxy_url }}
+       HTTPS_PROXY={{ proxy_url }}
+       NO_PROXY={{ no_proxy_list }}
+
+- name: "SSH | Injecter la clé publique du Jumpbox dans l'utilisateur ansible"
+  ansible.builtin.authorized_key:
+    user: ansible
+    state: present
+    key: "{{ lookup('file', '/home/ansible/.ssh/id_rsa.pub') }}"
+  become: yes

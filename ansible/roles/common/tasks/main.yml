@@ -1,0 +1,4 @@
+---
+- ansible.builtin.import_tasks: system.yml
+- ansible.builtin.import_tasks: ssh.yml
+- ansible.builtin.import_tasks: ntp.yml

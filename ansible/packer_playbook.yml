@@ -1,0 +1,9 @@
+---
+- name: Post-install configuration for Golden Image
+  hosts: all
+  become: yes
+  vars:
+    # Ensure these match your existing roles
+    no_proxy_list: "localhost,127.0.0.1,10.97.235.0/24"
+  roles:
+    - common # This runs your system.yml, ssh.yml, ntp.yml

@@ -1,0 +1,14 @@
+---
+- name: Kong | Installer via le fichier local
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig_path }}"
+    name: kong
+    chart_ref: "/home/ansible/srm-devops-platform/ansible/charts/kong-2.33.0.tgz"
+    release_namespace: apim
+    create_namespace: true
+    values:
+      env:
+        database: "off"
+      ingressController:
+        enabled: true
+  environment: "{{ proxy_env }}"

@@ -1,0 +1,51 @@
+# =============================================================================
+# 1. CONFIGURATION RÉSEAU ET PROXY (LYDEC)
+# =============================================================================
+proxy_url: "http://10.97.243.181:808"
+
+# MISE À JOUR : On utilise le nouveau réseau 10.97.235.0/26 
+# On garde les réseaux internes K8S (10.42/43) et le vCenter (10.97.235.10)
+no_proxy_list: "localhost,127.0.0.1,10.97.235.0/26,10.42.0.0/16,10.43.0.0/16,dcvcenter.lydec.wnet,10.97.235.10"
+
+# Environnement pour les modules Ansible (Helm, DNF, etc.)
+proxy_env:
+  http_proxy: "{{ proxy_url }}"
+  https_proxy: "{{ proxy_url }}"
+  no_proxy: "{{ no_proxy_list }}"
+
+# =============================================================================
+# 2. CONFIGURATION DU CLUSTER RKE2 (VLAN 235)
+# =============================================================================
+cluster_name: "poc-rke2"
+rke2_token: "ayman123"
+
+# LA NOUVELLE IP DU MASTER PRIMAIRE (.20)
+api_server_ip: "10.97.235.20"
+initial_master_node: "poc-master1"
+
+# Réseaux internes Kubernetes
+cluster_cidr: "10.42.0.0/16"
+service_cidr: "10.43.0.0/16"
+
+# =============================================================================
+# 3. CHEMINS ET ARTÉFACTS
+# =============================================================================
+local_artifacts_dir: "./prerequis/artifacts"
+remote_artifacts_dir: "/root/rke2-artifacts"
+rke2_image_dir: "/var/lib/rancher/rke2/agent/images"
+
+# Chemin vers le kubeconfig local pour le pilotage Helm
+kubeconfig_path: "{{ playbook_dir }}/{{ cluster_name }}.kubeconfig"
+
+# =============================================================================
+# 4. VERSIONS DES APPLICATIONS (HELM)
+# =============================================================================
+longhorn_version: "1.6.0"
+argocd_version: "5.52.2"
+kong_version: "2.33.0"
+
+# =============================================================================
+# 5. IDENTIFIANTS RED HAT (RHSM)
+# =============================================================================
+rhsm_username: ""
+rhsm_password: ""

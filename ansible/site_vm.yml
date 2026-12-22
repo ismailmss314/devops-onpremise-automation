@@ -1,0 +1,15 @@
+---
+- name: Terraform | Phase de Clustering (Démarrage)
+  hosts: all
+  become: yes
+  # Pas besoin de common ici, tout est déjà dans l'image
+  roles:
+    - install-rke2   # Va seulement générer config.yaml et systemd start
+
+- name: Déploiement des Applications Cloud Native
+  hosts: localhost
+  become: no
+  roles:
+    - install-longhorn
+    - install-argocd
+    - install-apim

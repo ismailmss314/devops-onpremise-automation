@@ -1,0 +1,14 @@
+---
+- name: Longhorn | Installer via le fichier local
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig_path }}"
+    name: longhorn
+    chart_ref: "/home/ansible/srm-devops-platform/ansible/charts/longhorn-1.6.0.tgz"
+    release_namespace: longhorn-system
+    create_namespace: true
+    wait: yes
+    timeout: "800s"
+    values:
+      persistence:
+        defaultClass: true
+  environment: "{{ proxy_env }}"
